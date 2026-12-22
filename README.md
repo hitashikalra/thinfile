@@ -2,6 +2,8 @@
 
 Any file to Markdown, with fewer tokens. Nothing gets uploaded.
 
+**Try it: [hitashikalra.github.io/thinfile](https://hitashikalra.github.io/thinfile/)**
+
 ![Thinfile with the Markdown on the left and the finished page on the right](docs/screenshot.png)
 
 Drop in a PDF, Word doc, spreadsheet or slide deck. You get clean Markdown to paste into ChatGPT, Claude or anything else, and you can see how many tokens you saved. All the converting happens in your browser tab.
