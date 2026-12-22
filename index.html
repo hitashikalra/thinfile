@@ -1,0 +1,448 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Thinfile</title>
+<meta name="claude:search" content="Thinfile converts PDF, Word, Excel, PowerPoint, web pages, EPUB, scans and images into clean Markdown for AI tools. It works side by side: editable Markdown with line numbers on the left, the finished page on a lavender desk on the right, updating as you type. The colors are beige and lavender. The bar on top shows the tokens saved, with Copy and Download. Copy or download one result or all of them. Files are converted in the browser. Also known as a file to Markdown converter or document to LLM text tool.">
+<meta name="description" content="Any file to Markdown, with fewer tokens. Nothing gets uploaded.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23cdbdf0' d='M0 0h32v32H0z'/%3E%3Cpath fill='%23fcf7ed' d='M7 4h18v24H7z'/%3E%3Cpath fill='%236a4bb0' d='M10 9h12v3H10zM10 15h12v3H10z'/%3E%3Cpath fill='%236a4bb0' d='M10 21h7v3h-7z'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Reddit+Mono:wght@400;700&family=Reddit+Sans:wght@400;600;800&display=swap">
+<style>
+/* Side by side: a white editor on the left, a sheet of paper on a lavender desk on the right. Beige and lavender only, in every mode. */
+:root{color-scheme:light;--beige:#f0e4cf;--desk:#cdbdf0;--strip:#cdbdf0;--tab:#b9a5e6;--flip:#cdbdf0;--paper:#fcf7ed;--ink:#2d2145;--soft:#665a78;--line:#e0d2ba;--edge:#e0d2ba;--accent:#6a4bb0;--mark:#cdbdf0;--bad:#96183a}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--beige);color:var(--ink);font:16px/1.5 "Reddit Sans",Verdana,sans-serif;overflow-x:clip}
+h1,h2,h3,p,ul{margin:0}
+button,summary{font:inherit;font-weight:600;cursor:pointer;color:inherit}
+button{min-height:44px;padding:6px 12px;border:0;border-radius:0;background:none;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:4px}
+button:hover:not(:disabled){text-decoration-thickness:3px}
+button.main{background:var(--mark);color:var(--ink);text-decoration:none;padding-inline:18px}button.main:hover{background:var(--tab)}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+[hidden]{display:none!important}.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.page{height:100vh;height:100dvh;display:flex;flex-direction:column;background:var(--paper)}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;padding:8px clamp(12px,2vw,22px);position:relative;background:var(--beige)}
+#home{font-weight:800;font-size:23px;letter-spacing:-.03em;text-decoration:none;padding-left:0}
+#score{margin-right:auto;padding-left:10px;line-height:1.25}#win{font-weight:800}#was{white-space:nowrap}
+.acts{display:flex;align-items:center;gap:2px}
+.set summary{min-height:44px;padding:9px 12px;list-style:none;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:4px}
+.set summary::-webkit-details-marker{display:none}.set summary:hover{text-decoration-thickness:3px}
+.set>div{position:absolute;z-index:4;right:clamp(12px,2vw,22px);top:calc(100% + 8px);width:min(340px,calc(100% - 24px));background:var(--paper);padding:14px 20px;border:1px solid var(--ink)}
+.set label{display:grid;grid-template-columns:20px 1fr;gap:0 12px;padding:8px 0;cursor:pointer;line-height:1.35}
+.set input{width:20px;height:20px;margin:0;accent-color:var(--accent);grid-row:1/3}
+.set small{font-size:14px;color:var(--soft)}.set button{padding-left:0}
+#edit{display:none}
+main{flex:1;min-height:0;display:flex}
+</style>
+<div class="page">
+<header>
+  <button type="button" id="home" title="Back to the start page">thinfile</button>
+  <p id="score"><span id="win"></span> <span id="was"></span></p>
+  <details class="set" id="opts"><summary>Settings</summary><div>
+    <label><input type="checkbox" id="opt-trim" checked>Drop page clutter<small>Repeated headers, page numbers, web menus</small></label>
+    <label><input type="checkbox" id="opt-csv">Compact tables<small>CSV instead of Markdown tables. Fewer tokens</small></label>
+    <label><input type="checkbox" id="opt-links" checked>Keep link addresses<small>Off keeps only the link text</small></label>
+    <label><input type="checkbox" id="opt-ocr" checked>Read scans<small>Printed English. Slower than a normal PDF</small></label>
+    <label><input type="checkbox" id="opt-notes" checked>Keep speaker notes<small>PowerPoint only</small></label>
+    <label><input type="checkbox" id="opt-pages">Mark page numbers<small>So an AI tool can cite PDF pages</small></label>
+    <button type="button" id="defaults">Put these back to normal</button>
+  </div></details>
+  <div class="acts" id="acts" hidden><button type="button" id="redo">Undo edits</button><button type="button" id="edit">Edit</button><button type="button" id="save">Download</button><button type="button" class="main" id="copy">Copy</button></div>
+</header>
+<input id="files" type="file" multiple hidden aria-label="Choose files">
+
+<style>
+.tabs{display:flex;align-items:flex-end;gap:4px;background:var(--strip);padding:8px clamp(12px,2vw,22px) 0}
+#list{list-style:none;padding:0;display:flex;gap:4px;overflow-x:auto;scrollbar-width:thin}
+#list li{flex:0 0 auto;max-width:250px;display:flex;align-items:center;background:var(--tab);border-radius:10px 10px 0 0;position:relative}
+#list li[data-on]{background:var(--paper);color:var(--ink)}
+#list button{text-decoration:none}
+#list .open{text-align:left;padding:7px 0 7px 16px;min-height:48px;line-height:1.25;border-radius:10px 0 0 0}
+#list .name{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#list .stat{display:block;font-size:13px;font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#list .err .stat{color:var(--bad);font-weight:600}
+#list .del{width:40px;padding:0;font-size:19px;font-weight:400}
+#list :focus-visible{outline-offset:-3px}
+#list progress{position:absolute;left:14px;bottom:0;width:calc(100% - 28px);height:3px}
+progress{appearance:none;border:0;background:var(--line)}
+progress::-webkit-progress-bar{background:var(--line)}progress::-webkit-progress-value{background:var(--accent)}progress::-moz-progress-bar{background:var(--accent)}
+#add{white-space:nowrap;flex:none}
+</style>
+<nav class="tabs" id="tabs" aria-label="Files" hidden><ul id="list"></ul><button type="button" class="pick" id="add">+ Add</button></nav>
+
+<style>
+.panes{flex:1;display:grid;grid-template-columns:minmax(0,1fr) 9px minmax(0,1fr);min-height:0;min-width:0}
+.desk{background:var(--desk);overflow:auto;padding:clamp(14px,2.6vw,36px)}
+.page-sheet{background:var(--paper);padding:clamp(20px,3.6vw,52px);min-height:100%;max-width:820px;margin-inline:auto}
+#bar{background:var(--line);cursor:col-resize;touch-action:none;position:relative}
+#bar::after{content:"";position:absolute;inset:calc(50% - 16px) 3px auto;height:32px;background:var(--soft)}
+#bar:hover{background:var(--tab)}
+.start .in{background:var(--beige);display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:20px;padding:clamp(20px,4vw,60px);overflow:auto}
+.start .desk{background:var(--flip)}header{border-bottom:1px solid var(--edge)}
+.start{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.start h1{font:700 clamp(32px,4.4vw,60px)/1.05 "Reddit Mono",ui-monospace,monospace;letter-spacing:-.06em}
+.start h1 s{text-decoration:none;font-weight:400;color:var(--accent)}
+.start .in p{font-size:18px;max-width:40ch}.start .in .main{font-size:18px;min-height:52px;padding-inline:24px}
+.start .row{display:flex;flex-wrap:wrap;gap:8px}
+.start summary{min-height:44px;padding:9px 0}.start .in li{margin-top:6px}.start .in ul{padding-left:20px}
+.eg{color:var(--ink);font-size:14px;max-width:820px;margin:0 auto 8px}
+.demo h2{font-size:30px;font-weight:800;letter-spacing:-.03em;line-height:1.15}.demo h3{font-size:21px;margin:26px 0 8px}.demo p{margin-top:12px}
+.demo table{border-collapse:collapse;width:100%;max-width:440px}.demo th,.demo td{text-align:left;padding:7px 10px 7px 0;border-bottom:1px solid var(--line)}.demo ul{padding-left:20px}
+@media(max-width:620px){.start{display:block;overflow:auto}.start .in{min-height:min(70vh,520px)}}
+</style>
+<main>
+<section class="panes start" id="start">
+  <div class="in">
+    <h1><s># </s>Drop a file here</h1>
+    <p>Any file to Markdown, with fewer tokens for your AI to read. Nothing gets uploaded.</p>
+    <div class="row"><button type="button" class="main pick">Choose a file</button><button type="button" id="sample">Try the sample</button></div>
+    <details><summary>What files work?</summary><ul>
+      <li>PDF, Word, Excel, PowerPoint, CSV, RTF, OpenDocument</li>
+      <li>Web pages, EPUB, notebooks, code and plain text</li>
+      <li>Scans, photos and screenshots of printed English</li>
+      <li>Pictures, charts and formulas are left out</li>
+      <li>Save old .doc and .ppt files as .docx or .pptx first</li>
+    </ul></details>
+  </div>
+  <div class="desk"><p class="eg">Made-up sample. Your file shows up here.</p><div class="page-sheet demo">
+    <h2>Campus food survey</h2>
+    <p>We asked <b>412 students</b> where they eat on weekdays and what would make them switch.</p>
+    <h3>Where students eat</h3>
+    <table><thead><tr><th>Place</th><th>Share</th><th>Average spend</th></tr></thead><tbody><tr><td>Dining hall</td><td>46%</td><td>$9.10</td></tr><tr><td>Food trucks</td><td>31%</td><td>$11.40</td></tr><tr><td>Cook at home</td><td>23%</td><td>$5.75</td></tr></tbody></table>
+    <h3>What would change that</h3>
+    <ul><li>Later closing times on weeknights</li><li>Shorter lines between noon and 1 pm</li><li>More vegetarian mains</li></ul>
+  </div></div>
+</section>
+
+<style>
+.work{flex:1;display:flex;flex-direction:column;min-height:0;min-width:0}
+#done{flex:1;display:grid;grid-template-columns:minmax(0,1fr) 9px minmax(0,1fr);min-height:0}
+/* The editor is a clear textarea lying on a coloured copy of the same text, one row per line. */
+#ed{overflow:auto}#stack{position:relative;min-height:100%;display:grid}#ed.plain #stack{height:100%}
+#ink,#md{font:15px/1.65 "Reddit Mono",ui-monospace,Menlo,monospace;letter-spacing:0;tab-size:2;white-space:pre-wrap;overflow-wrap:anywhere;padding:20px 20px 60px 60px}
+#ink{counter-reset:n;pointer-events:none}
+#ink div{counter-increment:n;position:relative;min-height:1.65em}
+#ink div::before{content:counter(n);position:absolute;left:-60px;width:42px;text-align:right;color:var(--soft);opacity:.7;font-size:13px}
+#ink s{text-decoration:none;color:var(--accent)}#ink b{font-weight:700}#ink .h{font-weight:700;color:var(--accent)}
+#md{display:block;position:absolute;inset:0;width:100%;height:100%;margin:0;border:0;border-radius:0;resize:none;overflow:hidden;background:none;color:transparent;caret-color:var(--ink)}
+#md::selection{background:var(--desk);color:var(--ink)}
+#ed.plain #ink{display:none}#ed.plain #md{color:var(--ink);overflow:auto;padding-left:20px}
+#md:focus-visible{outline:0}#ed:focus-within{box-shadow:inset 0 3px var(--accent)}#view:focus-visible{outline-offset:-3px}
+.state{flex:1;padding:clamp(28px,7vw,90px)}
+.state h2{font-size:28px;font-weight:800;letter-spacing:-.03em;line-height:1.15}.state p{margin-top:10px;max-width:52ch}
+.state progress{display:block;width:min(420px,100%);height:14px;margin:20px 0 8px}.state button{padding-left:0}
+.foot{display:flex;flex-wrap:wrap;align-items:center;gap:0 16px;padding:0 clamp(12px,2vw,22px);font-size:14px;background:var(--beige);min-height:44px}
+.foot button{padding-inline:0}.foot summary{min-height:44px;padding:11px 0;font-weight:400}.foot details p{max-width:64ch;padding-bottom:10px}
+#note{display:flex;flex-wrap:wrap;align-items:center;gap:0 10px}#all{display:flex;flex-wrap:wrap;align-items:center;gap:0 14px;margin-left:auto}
+@media(max-width:620px){
+#ink,#md{font-size:16px}#done{display:block;position:relative}#ed,#view{height:100%}#bar{display:none}#edit{display:block}
+#done[data-tab=view] #ed,#done[data-tab=md] #view{display:none}
+header{padding-block:4px}#score{order:3;width:100%;padding:0 0 4px}.acts{order:4;width:100%}#copy{margin-left:auto}.set{margin-left:auto}#all{margin-left:0}}
+</style>
+<section class="work" id="work" hidden>
+  <h1 class="vh" id="fname"></h1>
+  <div id="done" data-tab="view">
+    <div id="ed"><div id="stack"><div id="ink" aria-hidden="true"></div><textarea id="md" aria-label="Markdown" spellcheck="false" autocapitalize="off"></textarea></div></div>
+    <div id="bar" role="separator" aria-orientation="vertical" aria-label="Resize the two sides" aria-valuemin="20" aria-valuemax="80" aria-valuenow="50" tabindex="0"></div>
+    <div id="view" class="desk" role="region" aria-label="Preview" tabindex="0"><div class="page-sheet"><div id="host"></div></div></div>
+  </div>
+  <div class="state" id="busy" role="status"><h2 id="step"></h2><progress id="prog" max="1"></progress><button type="button" id="cancel">Cancel</button></div>
+  <div class="state" id="fail" role="alert"><h2>Couldn't convert this one</h2><p id="why"></p><button type="button" id="retry">Try again</button></div>
+  <div class="foot">
+    <div id="note"><span id="notes"></span><button type="button" id="fix">Make it smaller</button></div>
+    <details id="how"><summary>How is this counted?</summary><p id="fine"></p></details>
+    <div id="all" hidden><span id="total"></span><button type="button" id="copyall">Copy all</button><button type="button" id="zip">Download all</button><button type="button" id="clear">Close all</button></div>
+  </div>
+</section>
+</main>
+</div>
+
+<style>
+#over{position:fixed;inset:0;z-index:5;background:var(--desk);color:var(--ink);display:grid;place-items:center;pointer-events:none;font:700 clamp(32px,8vw,88px)/1.1 "Reddit Mono",monospace;letter-spacing:-.05em}
+#toast{position:fixed;z-index:6;left:clamp(12px,3vw,32px);bottom:58px;max-width:calc(100% - 24px);background:var(--ink);color:var(--paper);padding:4px 16px;min-height:48px;display:flex;gap:12px;align-items:center}
+</style>
+<div id="over" hidden>Let go</div>
+<div id="toast" role="status" hidden><span id="say"></span><button type="button" id="undo">Undo</button></div>
+
+<script src="convert.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const OPTS = { trim: true, csv: false, links: true, ocr: true, notes: true, pages: false };
+const fmt = n => n.toLocaleString();
+const SAMPLE = `<!DOCTYPE html><html><head><title>Campus food survey</title><style>.nav{display:flex;gap:12px;background:#fafafa}.card{border-radius:8px;box-shadow:0 1px 3px rgba(0,0,0,.2);padding:24px}.table td{border-bottom:1px solid #ddd;padding:8px 12px;font-family:Arial,sans-serif}</style><script>window.analytics=window.analytics||[];analytics.push(["page",{"path":"/survey","ref":document.referrer}]);<\/script></head><body><nav class="nav"><a href="/">Home</a><a href="/news">News</a><a href="/about">About</a><a href="/login">Sign in</a></nav><main class="card"><h1 class="title title--large">Campus food survey</h1><p class="lead" style="font-size:18px;line-height:1.6">We asked <strong>412 students</strong> where they eat on weekdays and what would make them switch.</p><h2 class="title">Where students eat</h2><table class="table" cellpadding="0"><thead><tr><th scope="col">Place</th><th scope="col">Share</th><th scope="col">Average spend</th></tr></thead><tbody><tr><td class="cell">Dining hall</td><td class="cell">46%</td><td class="cell">$9.10</td></tr><tr><td class="cell">Food trucks</td><td class="cell">31%</td><td class="cell">$11.40</td></tr><tr><td class="cell">Cook at home</td><td class="cell">23%</td><td class="cell">$5.75</td></tr></tbody></table><h2 class="title">What would change that</h2><ul class="list list--spaced"><li class="list__item">Later closing times on weeknights</li><li class="list__item">Shorter lines between noon and 1 pm</li><li class="list__item">More vegetarian mains</li></ul></main><footer class="nav"><a href="/privacy">Privacy</a><a href="/terms">Terms</a></footer></body></html>`;
+
+let items = [], cur = null, seq = 0, chain = Promise.resolve(), downloads = null, tab = 'view';
+const inClaude = !!window.claude?.use;
+let canSave = !inClaude;
+if (inClaude) window.claude.use('downloads').then(d => { downloads = d; canSave = !!d; draw(); });
+
+// ---------- settings ----------
+const options = () => Object.fromEntries(Object.keys(OPTS).map(k => [k, $('opt-' + k).checked]));
+const setOptions = o => { for (const k in OPTS) if (k in o) $('opt-' + k).checked = !!o[k]; };
+try { setOptions(JSON.parse(localStorage.getItem('thinfile-options') || '{}')); } catch {}
+function optionsChanged() {
+  try { localStorage.setItem('thinfile-options', JSON.stringify(options())); } catch {}
+  const kept = items.some(i => i.edited);
+  items.filter(i => i.file && !i.edited).forEach(convert); draw();
+  toast(kept ? 'Settings applied. Files you edited were kept as they are.' : 'Settings applied');
+}
+
+// ---------- drawing ----------
+let toastTimer, undoFn;
+function toast(text, undo) {
+  $('say').textContent = text; undoFn = undo; $('undo').hidden = !undo; $('toast').hidden = false;
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => { $('toast').hidden = true; }, undo ? 7000 : 3000);
+}
+$('undo').onclick = () => { undoFn?.(); $('toast').hidden = true; };
+
+const change = (base, count) => base ? Math.round((1 - count / base) * 100) : null;
+const compare = c => c === null ? '' : c > 0 ? `${c}% fewer` : c < 0 ? `${-c}% more` : 'same size';
+const ready = () => items.filter(i => i.state === 'done');
+function stat(it) {
+  if (it.state === 'error') return 'Not converted';
+  if (it.state !== 'done') return it.step;
+  const c = compare(change(it.base, it.count));
+  return c ? c[0].toUpperCase() + c.slice(1) + (/%/.test(c) ? ' tokens' : '') : `${fmt(it.count)} tokens`;
+}
+function drawList() {
+  const left = $('list').scrollLeft;
+  const focus = document.activeElement?.closest?.('#list li')?.dataset.id;
+  $('list').replaceChildren(...items.map(it => {
+    const li = document.createElement('li'), b = document.createElement('button'), x = document.createElement('button');
+    const n = document.createElement('span'), s = document.createElement('span');
+    li.dataset.id = it.id; if (it === cur) li.dataset.on = ''; if (it.state === 'error') li.className = 'err';
+    b.type = x.type = 'button'; b.className = 'open'; x.className = 'del';
+    if (it === cur) b.setAttribute('aria-current', 'true');
+    n.className = 'name'; s.className = 'stat'; s.hidden = it.state === 'done'; n.textContent = b.title = it.name; s.textContent = stat(it); it.el = s;
+    b.append(n, s); b.onclick = () => { cur = it; draw(); };
+    x.textContent = '\u00d7'; x.setAttribute('aria-label', 'Close ' + it.name); x.onclick = () => remove([it], `Closed ${it.name}`);
+    li.append(b, x);
+    if (it.state === 'busy') { const p = document.createElement('progress'); p.max = 1; p.value = it.at || 0; p.setAttribute('aria-label', 'Converting ' + it.name); li.append(p); it.bar = p; }
+    return li;
+  }));
+  if (focus) $('list').querySelector(`[data-id="${focus}"] .open`)?.focus();
+  $('list').scrollLeft = left;
+  if (cur && drawList.last !== cur.id) { drawList.last = cur.id; $('list').querySelector('[data-on]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
+  const d = ready();
+  $('all').hidden = d.length < 2;
+  if (d.length > 1) {
+    const withBase = d.filter(i => i.base), a = withBase.reduce((t, i) => t + i.base, 0), b = withBase.reduce((t, i) => t + i.count, 0);
+    $('total').textContent = `${d.length} files${a ? ', ' + compare(change(a, b)) : ''}`;
+  }
+  $('zip').hidden = !canSave;
+}
+function draw() {
+  $('start').hidden = !!cur; $('work').hidden = !cur;
+  $('tabs').hidden = !items.length;
+  if (items.length) drawList();
+  $('acts').hidden = $('score').hidden = cur?.state !== 'done';
+  document.querySelector('header .set').style.marginLeft = cur?.state === 'done' ? '' : 'auto';
+  if (!cur) return;
+  const it = cur, st = it.state;
+  $('fname').textContent = it.name;
+  for (const k of ['done', 'note', 'how']) $(k).hidden = st !== 'done';
+  $('busy').hidden = st === 'done' || st === 'error'; $('fail').hidden = st !== 'error';
+  $('step').textContent = it.step || ''; $('prog').value = it.at || 0;
+  $('why').textContent = it.error || '';
+  if (st !== 'done') return;
+  $('save').hidden = !canSave;
+  if ($('md').value !== it.md) { $('md').value = it.md; $('ed').scrollTop = $('md').scrollTop = 0; }
+  paint();
+  drawGain(); drawTab();
+}
+function drawGain() {
+  const it = cur, c = change(it.base, it.count);
+  $('win').textContent = c === null ? `${fmt(it.count)} tokens` : c === 0 ? 'About the same size' : `${Math.abs(c)}% ${c > 0 ? 'fewer' : 'more'} tokens`;
+  $('was').textContent = it.base ? `${fmt(it.count)}, was ${fmt(it.base)}` : '';
+  const tables = c < 0 && /^\|/m.test(it.md) && !$('opt-csv').checked && it.file && !it.edited;
+  $('notes').textContent = [it.sample ? 'Made-up sample.' : '', ...(it.notes || []), c < 0 ? 'This file was already small.' : ''].filter(Boolean).join(' ');
+  $('fix').hidden = !tables; $('note').hidden = !$('notes').textContent && !tables;
+  $('redo').hidden = !it.edited;
+  const from = { 'Raw XML inside the Word file': 'the raw XML inside it', 'Raw XML inside the workbook': 'the raw XML inside it', 'Raw XML inside the slides': 'the raw XML inside it', 'Raw XML inside the document': 'the raw XML inside it', 'Raw HTML inside the book': 'the raw HTML inside it', 'Uploaded as an image': 'uploading the image', 'The original file as text': 'the original file as text' }[it.label]
+    || it.label?.replace('Uploaded as a PDF: text plus', 'uploading the PDF, which is its text plus');
+  $('fine').textContent = `Numbers are tokens${from ? ', compared with ' + from : ''}. Counted with OpenAI's o200k tokenizer, so other models will be a bit off.`;
+}
+function drawTab() {
+  $('done').dataset.tab = tab; $('edit').textContent = tab === 'md' ? 'Preview' : 'Edit';
+  preview(cur);
+}
+// Colour the Markdown. Very long files stay plain so typing never lags.
+const esc = t => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+function paint() {
+  const text = $('md').value, plain = text.length > 120000;
+  $('ed').classList.toggle('plain', plain);
+  if (plain) return $('ink').replaceChildren();
+  let code = false;
+  $('ink').innerHTML = text.split('\n').map(l => {
+    let h = esc(l);
+    if (/^\s*```/.test(l)) { code = !code; h = `<s>${h}</s>`; }
+    else if (code) ;
+    else if (/^#{1,6} /.test(l)) h = `<span class="h">${h}</span>`;
+    else if (/^\|[-|: ]+\|$/.test(l)) h = `<s>${h}</s>`;
+    else {
+      h = h.replace(/\*\*(.+?)\*\*/g, '<s>**</s><b>$1</b><s>**</s>').replace(/^(\s*)([-*]|\d+\.)(?= )/, '$1<s>$2</s>');
+      if (l[0] === '|') h = h.replace(/\|/g, '<s>|</s>');
+    }
+    return `<div>${h || ' '}</div>`;
+  }).join('');
+}
+const root = $('host').attachShadow({ mode: 'open' });
+const PREVIEW = 250000;
+async function preview(it) {
+  if (root.shown === it.md) return;
+  const text = it.md, plain = () => { const p = document.createElement('pre'); p.textContent = text.slice(0, PREVIEW); p.style.whiteSpace = 'pre-wrap'; return p; };
+  let body;
+  try {
+    const [m, P] = await Promise.all([Convert.lib('marked'), Convert.lib('purify')]);
+    body = P.sanitize(m.parse(text.slice(0, PREVIEW), { gfm: true }), { RETURN_DOM_FRAGMENT: true, FORBID_TAGS: ['style', 'form', 'input', 'button', 'textarea', 'select', 'img', 'svg', 'video', 'audio'], FORBID_ATTR: ['style', 'class', 'id', 'bgcolor', 'color'] });
+    body.querySelectorAll('a').forEach(a => { if (/^https?:/i.test(a.getAttribute('href') || '')) { a.target = '_blank'; a.rel = 'noopener noreferrer'; } else a.removeAttribute('href'); });
+    body.querySelectorAll('table').forEach(t => { const d = document.createElement('div'); d.className = 'scroll'; t.replaceWith(d); d.append(t); });
+  } catch { body = plain(); }
+  if (it !== cur || it.md !== text) return;
+  const css = document.createElement('style');
+  css.textContent = `:host{display:block;max-width:72ch;font-size:17px;line-height:1.6;overflow-wrap:break-word}h1,h2,h3,h4,h5,h6{line-height:1.2;letter-spacing:-.01em;margin:1.5em 0 .5em}h1{font-size:32px;font-weight:800;letter-spacing:-.03em}h2{font-size:22px}h3{font-size:19px}h4,h5,h6{font-size:16px}h1:first-of-type{margin-top:0}p,ul,ol,pre,.scroll,blockquote{margin:0 0 1em}ul,ol{padding-left:1.5em}a{color:var(--accent)}.scroll,pre{overflow-x:auto}table{border-collapse:collapse;font-variant-numeric:tabular-nums}th,td{text-align:left;padding:7px 14px;border-bottom:1px solid var(--line);vertical-align:top}th{border-bottom:2px solid var(--ink)}pre{background:color-mix(in srgb,var(--desk) 25%,var(--paper));padding:14px}code{font:15px/1.5 "Reddit Mono",ui-monospace,Menlo,Consolas,monospace}blockquote{padding-left:1em;border-left:2px solid var(--line);color:var(--soft)}hr{border:0;border-top:1px solid var(--line)}`;
+  root.replaceChildren(css, body);
+  if (text.length > PREVIEW) { const p = document.createElement('p'); p.textContent = 'The preview stops here because the file is long. The Markdown has all of it.'; root.append(p); }
+  if (root.item !== it) $('view').scrollTop = 0;
+  root.shown = text; root.item = it;
+}
+function setTab(t) { tab = t; drawTab(); }
+$('edit').onclick = () => { setTab(tab === 'md' ? 'view' : 'md'); if (tab === 'md') $('md').focus(); };
+
+// Scroll both sides together, following whichever one the person is using.
+let lead = $('ed');
+for (const [a, b] of [[$('ed'), $('view')], [$('view'), $('ed')]]) {
+  for (const ev of ['pointerenter', 'touchstart', 'focusin', 'wheel']) a.addEventListener(ev, () => { lead = a; }, { passive: true });
+  a.addEventListener('scroll', () => { if (lead === a) b.scrollTop = a.scrollTop / Math.max(1, a.scrollHeight - a.clientHeight) * (b.scrollHeight - b.clientHeight); }, { passive: true });
+}
+let split = 50;
+function setSplit(v) { split = Math.min(80, Math.max(20, v)); $('done').style.gridTemplateColumns = `minmax(0,${split}fr) 9px minmax(0,${100 - split}fr)`; $('bar').setAttribute('aria-valuenow', Math.round(split)); }
+$('bar').onpointerdown = e => { $('bar').setPointerCapture(e.pointerId); e.preventDefault(); };
+$('bar').onpointermove = e => { if (!$('bar').hasPointerCapture(e.pointerId)) return; const b = $('done').getBoundingClientRect(); setSplit((e.clientX - b.left) / b.width * 100); };
+$('bar').ondblclick = () => setSplit(50);
+$('bar').onkeydown = e => { const d = { ArrowLeft: -5, ArrowRight: 5 }[e.key]; if (d) { e.preventDefault(); setSplit(split + d); } };
+
+// ---------- converting ----------
+const STOPPED = {};
+function convert(it) {
+  Object.assign(it, { state: 'wait', step: 'Waiting', at: 0, edited: false, first: undefined });
+  const run = it.run = (it.run || 0) + 1, stale = () => it.gone || it.run !== run;
+  chain = chain.then(async () => {
+    if (stale()) return;
+    it.state = 'busy'; it.step = 'Reading'; if (items.length) draw();
+    try {
+      const r = await Convert.file(it.file, options(), (s, at) => {
+        if (stale()) throw STOPPED;
+        it.step = s; it.at = at ?? it.at;
+        if (it.el) it.el.textContent = s; if (it.bar) it.bar.value = it.at;
+        if (it === cur) { $('step').textContent = s; $('prog').value = it.at; }
+      });
+      if (stale()) return;
+      Object.assign(it, r, { state: 'done', error: '' });
+    } catch (e) {
+      if (stale()) return;
+      console.warn(e);
+      Object.assign(it, { state: 'error', error: e.name === 'Stop' ? e.message : 'It may be damaged, or saved in a different format than its name says. Open it in its own app, save a new copy and add that.' });
+    }
+    it === cur ? draw() : drawList();
+  });
+}
+function add(files) {
+  files = Array.from(files).filter(f => f.size || f.type || /\./.test(f.name)); if (!files.length) return;
+  items = items.filter(i => !(i.sample && (i.gone = true)));
+  const fresh = files.map(f => ({ id: ++seq, name: f.name, file: f }));
+  items.push(...fresh); cur = fresh[0]; fresh.forEach(convert); draw(); scrollTo({ top: 0 });
+}
+function remove(gone, text) {
+  const before = [...items], was = cur, at = items.indexOf(gone[0]);
+  gone.forEach(i => { i.gone = true; });
+  items = items.filter(i => !i.gone);
+  if (cur && !items.includes(cur)) cur = items[Math.min(at, items.length - 1)] || null;
+  draw();
+  toast(text, () => {
+    const added = items.filter(i => !before.includes(i));
+    items = [...before, ...added]; cur = was;
+    gone.forEach(i => { i.gone = false; if (i.state === 'wait' || i.state === 'busy') convert(i); }); draw();
+  });
+}
+
+document.querySelectorAll('.pick').forEach(b => { b.onclick = () => $('files').click(); });
+$('files').onchange = e => { add(e.target.files); e.target.value = ''; };
+$('home').onclick = () => { cur = null; draw(); };
+$('sample').onclick = () => { add([new File([SAMPLE], 'Sample web page.html', { type: 'text/html' })]); cur.sample = true; };
+$('clear').onclick = () => remove([...items], 'Closed all files');
+$('cancel').onclick = () => remove([cur], `Cancelled ${cur.name}`);
+$('retry').onclick = () => { if (cur.file) { convert(cur); draw(); } };
+$('opts').addEventListener('change', optionsChanged);
+addEventListener('pointerdown', e => { if (!$('opts').contains(e.target)) $('opts').open = false; });
+addEventListener('keydown', e => { if (e.key === 'Escape') $('opts').open = false; });
+$('defaults').onclick = () => { setOptions(OPTS); optionsChanged(); };
+$('fix').onclick = () => { $('opt-csv').checked = true; optionsChanged(); };
+
+let depth = 0;
+const over = on => { if (!on) depth = 0; $('over').hidden = !on; };
+const hasFiles = e => Array.from(e.dataTransfer?.types || []).includes('Files');
+addEventListener('dragenter', e => { if (hasFiles(e)) { e.preventDefault(); depth++; over(true); } });
+addEventListener('dragleave', e => { if (hasFiles(e) && --depth <= 0) over(false); });
+addEventListener('dragover', e => { if (hasFiles(e)) e.preventDefault(); });
+addEventListener('drop', e => { if (hasFiles(e)) { e.preventDefault(); over(false); add(e.dataTransfer.files); } });
+addEventListener('paste', e => {
+  if (e.clipboardData.files.length) { e.preventDefault(); return add(e.clipboardData.files); }
+  if (e.target === $('md')) return;
+  const h = e.clipboardData.getData('text/html'), t = e.clipboardData.getData('text/plain');
+  if (h || t) { e.preventDefault(); add([new File([h || t], h ? 'Pasted text.html' : 'Pasted text.txt')]); }
+});
+
+// ---------- editing, copying, saving ----------
+let timer, live;
+async function recount(it) { it.count = await Convert.tokens(it.md); drawList(); if (it === cur && it.state === 'done') drawGain(); }
+$('md').oninput = () => {
+  const it = cur; it.first ??= it.md; it.md = $('md').value; it.edited = true; $('redo').hidden = false;
+  paint(); clearTimeout(live); live = setTimeout(() => { if (it === cur) preview(it); }, 120);
+  clearTimeout(timer); timer = setTimeout(() => recount(it), 400);
+};
+$('redo').onclick = () => { const it = cur, mine = it.md; it.md = it.first; it.edited = false; draw(); recount(it);
+  toast('Edits undone', () => { it.md = mine; it.edited = true; draw(); recount(it); }); };
+async function copy(text, done) {
+  try { await navigator.clipboard.writeText(text); toast(done); }
+  catch { setTab('md'); $('md').focus(); $('md').select(); toast('Your browser blocked copying. Press Ctrl+C or Cmd+C to copy the selected text.'); }
+}
+$('copy').onclick = () => copy(cur.md, 'Copied to clipboard');
+$('copyall').onclick = () => { const d = ready(); copy(d.map(i => `<file name="${i.name.replace(/"/g, "'")}">\n${i.md.trim()}\n</file>`).join('\n\n'), `Copied ${d.length} files`); };
+async function save(filename, data) {
+  if (downloads) {
+    try { await downloads.save({ filename, data }); toast('Downloaded ' + filename); }
+    catch (e) { if (e?.code !== 'declined') toast('The download did not go through. Copy still works.'); }
+    return;
+  }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(data); a.download = filename; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000); toast('Downloaded ' + filename);
+}
+const stem = n => n.replace(/\.[^.]+$/, '').replace(/[\\/:*?"<>|]/g, '-') || 'file';
+$('save').onclick = () => save(stem(cur.name) + '.md', new Blob([cur.md], { type: 'text/markdown' }));
+$('zip').onclick = async () => {
+  try {
+    const zip = new (await Convert.lib('zip'))(), used = new Set();
+    for (const i of ready()) { let n = stem(i.name), k = 1; while (used.has(n.toLowerCase())) n = `${stem(i.name)} (${++k})`; used.add(n.toLowerCase()); zip.file(n + '.md', i.md); }
+    await save('markdown-files.zip', await zip.generateAsync({ type: 'blob', compression: 'DEFLATE' }));
+  } catch { toast('The zip could not be made. Download the files one at a time.'); }
+};
+
+// ---------- keep results when the page updates ----------
+const hot = window.claude?.hot;
+hot?.snapshot?.(() => ({ files: ready().filter(i => i.md.length < 1e6).slice(0, 10).map(({ name, md, count, base, label, notes, first, edited, sample }) => ({ name, md, count, base, label, notes, first, edited, sample })) }));
+function start(d) {
+  if (d?.files?.length && !items.length) { items = d.files.map(f => ({ ...f, id: ++seq, state: 'done' })); cur = items[0]; }
+  draw();
+}
+hot?.ready ? hot.ready(start) : start(hot?.data);
+}
+</script>
+</body>
+</html>
